@@ -1,12 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Collections.Immutable;
-using System.Linq;
+﻿using System.Collections.Immutable;
 using DarkPatterns.Refactoring.Attributes;
 using DarkPatterns.Refactoring.Utilities;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace DarkPatterns.Refactoring;
@@ -30,68 +26,40 @@ public class MustRefactorPlannedForRemovalAnalyzer : DiagnosticAnalyzer
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
 
-        // uses in
-        context.RegisterCodeBlockStartAction<SyntaxKind>(codeBlockStartContext =>
+        context.RegisterCompilationStartAction(compilationContext =>
         {
-            // Determine owning symbols and gather planned tickets (refactor/removal)
+            var annotations = RefactoringAnnotations.For(compilationContext.Compilation);
+            if (!annotations.IsAvailable)
+                return;
 
-            // If the code is planned for refactor, it can use things planned for removal in the same ticket
-            var refactorTickets = codeBlockStartContext.OwningSymbol.GetAllRefactorAttributes().Select(attr => attr.TicketNumber);
-            // If the code is planned for removal, it can use things planned for removal in the same ticket
-            var removalTickets = codeBlockStartContext.OwningSymbol.GetAllRemovalAttributes().Select(attr => attr.TicketNumber);
+            compilationContext.RegisterCodeBlockStartAction<SyntaxKind>(codeBlockStartContext =>
+            {
+                var owner = codeBlockStartContext.OwningSymbol;
+                // If the code is planned for refactor or removal, it can use things planned for removal in the same ticket
+                var tickets = annotations.GetRemovalAndRefactorTickets(owner);
 
-            var tickets = refactorTickets.Concat(removalTickets);
+                // See https://github.com/dotnet/roslyn/blob/main/docs/analyzers/Analyzer%20Actions%20Semantics.md for more information
+                codeBlockStartContext.RegisterSyntaxNodeAction(ctx => ctx.ReportRemovedSymbolUses(annotations, Rule, owner, tickets), RemovalUseAnalysis.NameKinds);
+            });
 
-            // See https://github.com/dotnet/roslyn/blob/main/docs/analyzers/Analyzer%20Actions%20Semantics.md for more information
-            codeBlockStartContext.RegisterSyntaxNodeAction(ctx => AnalyzeSyntaxNode(ctx, codeBlockStartContext.OwningSymbol, tickets), SyntaxKind.IdentifierName);
+            compilationContext.RegisterDeclarationNameAction(symbol =>
+            {
+                // Signatures only reachable from inside their containing type are checked here. So are base
+                // lists (removing a base type is a refactor of the derived type) and declarations already
+                // planned for removal by another ticket (PlannedRemoval allows only one ticket, so a
+                // PlannedRefactor must cover the rest).
+                bool checkSignature = !symbol.IsExposed() || annotations.IsInRemovalChain(symbol);
+                var tickets = annotations.GetRemovalAndRefactorTickets(symbol);
 
-            // Can we warn for only the first instance for each ticket in a code block? Is that helpful?
+                return ctx =>
+                {
+                    var position = ctx.Node.GetSignaturePosition();
+                    if (position == SignaturePosition.Body) return;
+                    if (position == SignaturePosition.Signature && !checkSignature) return;
+
+                    ctx.ReportRemovedSymbolUses(annotations, Rule, symbol, tickets);
+                };
+            });
         });
-
-        context.RegisterSymbolStartAction(AnalyzeSymbolNode, SymbolKind.Field);
-        context.RegisterSymbolStartAction(AnalyzeSymbolNode, SymbolKind.Property);
-        context.RegisterSymbolStartAction(AnalyzeSymbolNode, SymbolKind.TypeParameter);
-        context.RegisterSymbolStartAction(AnalyzeSymbolNode, SymbolKind.FunctionPointerType);
-        context.RegisterSymbolStartAction(AnalyzeSymbolNode, SymbolKind.Method);
-        context.RegisterSymbolStartAction(AnalyzeSymbolNode, SymbolKind.NamedType);
-    }
-
-    private static void AnalyzeSymbolNode(SymbolStartAnalysisContext symbolContext)
-    {
-        if (symbolContext.Symbol.IsVisible()) return;
-
-        // If the code is planned for refactor, it can use things planned for removal in the same ticket
-        var refactorTickets = symbolContext.Symbol.GetAllRefactorAttributes().Select(attr => attr.TicketNumber);
-        // If the code is planned for removal, it can use things planned for removal in the same ticket
-        var removalTickets = symbolContext.Symbol.GetAllRemovalAttributes().Select(attr => attr.TicketNumber);
-
-        var tickets = refactorTickets.Concat(removalTickets);
-
-        symbolContext.RegisterSyntaxNodeAction(ctx =>
-        {
-            if (!SymbolEqualityComparer.IncludeNullability.Equals(ctx.ContainingSymbol, symbolContext.Symbol)) return;
-            if (ctx.Node.Parent.AndAllParents().OfType<BlockSyntax>().Any()) return;
-            if (ctx.Node.Parent.AndAllParents().OfType<ArrowExpressionClauseSyntax>().Any()) return;
-            AnalyzeSyntaxNode(ctx, ctx.ContainingSymbol, tickets);
-        }, SyntaxKind.IdentifierName);
-    }
-
-    private static void AnalyzeSyntaxNode(SyntaxNodeAnalysisContext context, ISymbol owningSymbol, IEnumerable<string> plannedRefactorTickets)
-    {
-        var targetSymbol = context.SemanticModel.GetSymbolInfo(context.Node).Symbol;
-
-        foreach (var symbol in targetSymbol.AndAllContainers())
-        {
-            // Check if the accessed member or its containing type has any attribute
-            var plannedRemoval = symbol.FindAttribute<PlannedRemovalAttribute>(context.ReportDiagnostic);
-            if (plannedRemoval == null)
-                continue;
-
-            if (plannedRefactorTickets.Contains(plannedRemoval.TicketNumber))
-                continue;
-
-            // This doesn't care about the manifest; it requires that the containing type has planned for refactor OR removal using the same TicketNumber
-            context.ReportDiagnostic(Diagnostic.Create(Rule, context.Node.GetLocation(), symbol.Name, owningSymbol.Name, plannedRemoval.TicketNumber, plannedRemoval.RecommendedAlternative));
-        }
     }
 }

@@ -21,7 +21,7 @@ public class ReadyForRemovalAnalyzer : DiagnosticAnalyzer
 
     public static readonly DiagnosticDescriptor Rule = new(DiagnosticId, Title, MessageFormat, Category, DiagnosticSeverity.Warning, isEnabledByDefault: true, description: Description);
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get { return [Rule]; } }
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get { return [Rule, VersionMismatch.Rule]; } }
 
     public override void Initialize(AnalysisContext context)
     {
@@ -30,23 +30,30 @@ public class ReadyForRemovalAnalyzer : DiagnosticAnalyzer
 
         context.RegisterCompilationStartAction(compilationStartContext =>
         {
+            var annotations = RefactoringAnnotations.For(compilationStartContext.Compilation);
+            if (!annotations.IsAvailable)
+                return;
             var manifest = compilationStartContext.GetRefactoringManifest();
 
             // See https://github.com/dotnet/roslyn/blob/main/docs/analyzers/Analyzer%20Actions%20Semantics.md for more information
-            compilationStartContext.RegisterSymbolAction(ctx => AnalyzeSymbol(ctx, manifest), SymbolKind.NamedType);
-            compilationStartContext.RegisterSymbolAction(ctx => AnalyzeSymbol(ctx, manifest), SymbolKind.Method);
-            compilationStartContext.RegisterSymbolAction(ctx => AnalyzeSymbol(ctx, manifest), SymbolKind.Property);
-            compilationStartContext.RegisterSymbolAction(ctx => AnalyzeSymbol(ctx, manifest), SymbolKind.Field);
-            compilationStartContext.RegisterSymbolAction(ctx => AnalyzeSymbol(ctx, manifest), SymbolKind.Event);
+            compilationStartContext.RegisterSymbolAction(ctx => AnalyzeSymbol(ctx, annotations, manifest), SymbolKind.NamedType);
+            compilationStartContext.RegisterSymbolAction(ctx => AnalyzeSymbol(ctx, annotations, manifest), SymbolKind.Method);
+            compilationStartContext.RegisterSymbolAction(ctx => AnalyzeSymbol(ctx, annotations, manifest), SymbolKind.Property);
+            compilationStartContext.RegisterSymbolAction(ctx => AnalyzeSymbol(ctx, annotations, manifest), SymbolKind.Field);
+            compilationStartContext.RegisterSymbolAction(ctx => AnalyzeSymbol(ctx, annotations, manifest), SymbolKind.Event);
 
             // TODO: assembly
             // TODO: module
         });
     }
 
-    private static void AnalyzeSymbol(SymbolAnalysisContext context, RefactoringManifest manifest)
+    private static void AnalyzeSymbol(SymbolAnalysisContext context, RefactoringAnnotations annotations, RefactoringManifest manifest)
     {
-        var plannedRemoval = context.Symbol.FindAttribute<PlannedRemovalAttribute>(context.ReportDiagnostic);
+        var symbolAnnotations = annotations.GetAnnotations(context.Symbol);
+        if (symbolAnnotations.RemovalVersionMismatch)
+            context.ReportDiagnostic(Diagnostic.Create(VersionMismatch.Rule, context.Symbol.Locations[0]));
+
+        var plannedRemoval = symbolAnnotations.Removal;
         if (plannedRemoval == null)
             return;
 
