@@ -38,5 +38,14 @@ public static class FluentTestExtensions
             //test.TestState.
             return test;
         }
+
+        public TTest SetBuildProperty(string name, string value)
+        {
+            test.TestState.AnalyzerConfigFiles.Add(("/.globalconfig" + Guid.NewGuid(), $"""
+            is_global = true
+            build_property.{name} = {value}
+            """));
+            return test;
+        }
     }
 }

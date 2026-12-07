@@ -28,7 +28,7 @@ public class MustRefactorPlannedForRemovalAnalyzer : DiagnosticAnalyzer
 
         context.RegisterCompilationStartAction(compilationContext =>
         {
-            var annotations = RefactoringAnnotations.For(compilationContext.Compilation);
+            var annotations = RefactoringAnnotations.For(compilationContext.Compilation, compilationContext.Options);
             if (!annotations.IsAvailable)
                 return;
 
@@ -39,7 +39,13 @@ public class MustRefactorPlannedForRemovalAnalyzer : DiagnosticAnalyzer
                 var tickets = annotations.GetRemovalAndRefactorTickets(owner);
 
                 // See https://github.com/dotnet/roslyn/blob/main/docs/analyzers/Analyzer%20Actions%20Semantics.md for more information
-                codeBlockStartContext.RegisterSyntaxNodeAction(ctx => ctx.ReportRemovedSymbolUses(annotations, Rule, owner, tickets), RemovalUseAnalysis.NameKinds);
+                codeBlockStartContext.RegisterSyntaxNodeAction(ctx =>
+                {
+                    // Attribute arguments are code blocks too; the declaration action below reports attributes
+                    // for every kind of declaration, including types, which have no code blocks.
+                    if (ctx.Node.GetSignaturePosition() == SignaturePosition.Attribute) return;
+                    ctx.ReportRemovedSymbolUses(annotations, Rule, owner, tickets);
+                }, RemovalUseAnalysis.NameKinds);
             });
 
             compilationContext.RegisterDeclarationNameAction(symbol =>

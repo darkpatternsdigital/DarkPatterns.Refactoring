@@ -30,7 +30,7 @@ public class MustRefactorAnalyzer : DiagnosticAnalyzer
 
         context.RegisterCompilationStartAction(compilationStartContext =>
         {
-            var annotations = RefactoringAnnotations.For(compilationStartContext.Compilation);
+            var annotations = RefactoringAnnotations.For(compilationStartContext.Compilation, compilationStartContext.Options);
             if (!annotations.IsAvailable)
                 return;
             var manifest = compilationStartContext.GetRefactoringManifest();

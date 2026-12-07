@@ -433,4 +433,19 @@ public class MustRemovePlannedForRemovalAnalyzerShould
             .RunAsync(TestContext.CancellationToken);
     }
     #endregion exposure
+
+    [TestMethod]
+    public async Task Produce_no_diagnostic_when_using_attributes_being_removed_on_a_public_class()
+    {
+        // DPDREF04 reports this one: removing the attribute is a refactor of the class.
+        await TestBuilder.TestCSharp<MustRemovePlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewAttribute instead")]
+                public class OutdatedAttribute : Attribute { }
+
+                [Outdated]
+                public class ShouldBeRefactored { }
+                """)
+            .RunAsync(TestContext.CancellationToken);
+    }
 }

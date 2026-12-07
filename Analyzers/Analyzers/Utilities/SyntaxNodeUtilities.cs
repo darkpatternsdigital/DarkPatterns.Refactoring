@@ -26,6 +26,7 @@ public static class SyntaxNodeUtilities
     {
         internal SignaturePosition GetSignaturePosition()
         {
+            var inAttribute = false;
             foreach (var current in target.Parent.AndAllParents())
             {
                 switch (current)
@@ -38,11 +39,15 @@ public static class SyntaxNodeUtilities
                         return SignaturePosition.Body;
                     case BaseListSyntax:
                         return SignaturePosition.BaseList;
+                    // Attributes inside a body (on a local function or lambda) are part of that body.
+                    case AttributeListSyntax:
+                        inAttribute = true;
+                        break;
                     case MemberDeclarationSyntax:
-                        return SignaturePosition.Signature;
+                        return inAttribute ? SignaturePosition.Attribute : SignaturePosition.Signature;
                 }
             }
-            return SignaturePosition.Signature;
+            return inAttribute ? SignaturePosition.Attribute : SignaturePosition.Signature;
         }
 
         public Location GetNameLocation() =>

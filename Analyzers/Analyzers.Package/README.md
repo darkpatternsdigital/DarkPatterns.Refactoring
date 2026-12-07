@@ -40,3 +40,14 @@ A collection of C# libraries to assist with maintenance of complicated and evolv
    working when other packages copy `AdditionalFiles` items during the build.
    Set `DPDDisableDefaultRefactoringManifest` to `true` to stop the
    project-root `PlannedRefactoring.txt` from being picked up automatically.
+
+## Options
+
+Set these MSBuild properties in the project file or a `Directory.Build.props`:
+
+- `DPDRefactoringReportVar`: set to `true` to also report DPDREF04 on `var`
+  when it stands for a type planned for removal. Off by default, because the
+  code that produces the value is usually reported already, and checking every
+  `var` slows down the analyzers.
+- `DPDDisableDefaultRefactoringManifest`: set to `true` to stop the
+  project-root `PlannedRefactoring.txt` from being picked up automatically.

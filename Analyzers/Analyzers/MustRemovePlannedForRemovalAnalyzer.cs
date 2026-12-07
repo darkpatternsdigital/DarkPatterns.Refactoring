@@ -28,7 +28,7 @@ public class MustRemovePlannedForRemovalAnalyzer : DiagnosticAnalyzer
 
         context.RegisterCompilationStartAction(compilationContext =>
         {
-            var annotations = RefactoringAnnotations.For(compilationContext.Compilation);
+            var annotations = RefactoringAnnotations.For(compilationContext.Compilation, compilationContext.Options);
             if (!annotations.IsAvailable)
                 return;
 
@@ -44,8 +44,8 @@ public class MustRemovePlannedForRemovalAnalyzer : DiagnosticAnalyzer
 
                 return ctx =>
                 {
-                    // Bodies and initializers (including parameter defaults) are uses, and base lists are a refactor
-                    // of the derived type: DPDREF04 checks both.
+                    // Bodies and initializers (including parameter defaults) are uses, and base lists and attributes
+                    // are a refactor of the declaration: DPDREF04 checks them.
                     if (ctx.Node.GetSignaturePosition() != SignaturePosition.Signature) return;
 
                     ctx.ReportRemovedSymbolUses(annotations, Rule, symbol, tickets);
