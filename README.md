@@ -34,3 +34,19 @@ See the [refactoring example](./examples/RefactoringExample/) for an example.
    GH-2
    GH-3 Another title
    ```
+
+   To use a manifest somewhere else (for example, one shared file at the
+   repository root), add it as a `DPDRefactoringManifest` item in the project
+   file or a `Directory.Build.props`:
+
+   ```xml
+   <ItemGroup>
+     <DPDRefactoringManifest Include="$(MSBuildThisFileDirectory)PlannedRefactoring.txt" />
+   </ItemGroup>
+   ```
+
+   Use this item rather than adding the file to `AdditionalFiles` yourself.
+   The analyzers' build files add it to `AdditionalFiles` for you, and keep it
+   working when other packages copy `AdditionalFiles` items during the build.
+   Set `DPDDisableDefaultRefactoringManifest` to `true` to stop the
+   project-root `PlannedRefactoring.txt` from being picked up automatically.

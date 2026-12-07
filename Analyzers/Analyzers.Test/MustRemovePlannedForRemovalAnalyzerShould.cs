@@ -259,7 +259,7 @@ public class MustRemovePlannedForRemovalAnalyzerShould
                 [PlannedRemoval("1", "Use NewClass instead")]
                 public class OutdatedClass { }
 
-                delegate {|#0:OutdatedClass|} ShouldBeRefactored({|#1:OutdatedClass|} data);
+                public delegate {|#0:OutdatedClass|} ShouldBeRefactored({|#1:OutdatedClass|} data);
                 """)
             .AddExpectedDiagnostics(MustRemovePlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(0).WithArguments("OutdatedClass", "ShouldBeRefactored", "1", "Use NewClass instead"))
             .AddExpectedDiagnostics(MustRemovePlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(1).WithArguments("OutdatedClass", "ShouldBeRefactored", "1", "Use NewClass instead"))
@@ -275,9 +275,162 @@ public class MustRemovePlannedForRemovalAnalyzerShould
                 public class OutdatedClass { }
 
                 [PlannedRemoval("1", "Needs rework")]
-                delegate {|#0:OutdatedClass|} ShouldBeRefactored({|#1:OutdatedClass|} data);
+                public delegate {|#0:OutdatedClass|} ShouldBeRefactored({|#1:OutdatedClass|} data);
                 """)
             .RunAsync(TestContext.CancellationToken);
     }
     #endregion delegate
+
+    #region generic names
+    [TestMethod]
+    public async Task Warn_when_using_generic_classes_being_removed_as_a_nonprivate_property()
+    {
+        await TestBuilder.TestCSharp<MustRemovePlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass<T> { }
+
+                public class SomeClass
+                {
+                    public {|#0:OutdatedClass|}<int> ShouldBeRefactored { get; set; }
+                }
+                """)
+            .AddExpectedDiagnostics(MustRemovePlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(0).WithArguments("OutdatedClass", "ShouldBeRefactored", "1", "Use NewClass instead"))
+            .RunAsync(TestContext.CancellationToken);
+    }
+    #endregion generic names
+
+    #region field initializers
+    [TestMethod]
+    public async Task Produce_no_diagnostic_when_using_classes_being_removed_in_a_nonprivate_field_initializer()
+    {
+        await TestBuilder.TestCSharp<MustRemovePlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass
+                {
+                    public static int Value = 1;
+                }
+
+                public class SomeClass
+                {
+                    public static readonly int ShouldBeRefactored = OutdatedClass.Value;
+                }
+                """)
+            .RunAsync(TestContext.CancellationToken);
+    }
+    #endregion field initializers
+
+    #region base list
+    [TestMethod]
+    public async Task Produce_no_diagnostic_when_implementing_interfaces_being_removed()
+    {
+        await TestBuilder.TestCSharp<MustRemovePlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use INewInterface instead")]
+                public interface IOutdated { }
+
+                public class ShouldBeRefactored : IOutdated { }
+                """)
+            .RunAsync(TestContext.CancellationToken);
+    }
+    #endregion base list
+
+    #region declarations removed by another ticket
+    [TestMethod]
+    public async Task Produce_no_diagnostic_when_public_signature_is_already_removed_by_another_ticket()
+    {
+        await TestBuilder.TestCSharp<MustRemovePlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass { }
+
+                public class SomeClass
+                {
+                    [PlannedRemoval("2", "No longer needed")]
+                    public OutdatedClass ShouldBeRefactored { get; set; }
+                }
+                """)
+            .RunAsync(TestContext.CancellationToken);
+    }
+    #endregion declarations removed by another ticket
+
+    #region signature initializers
+    [TestMethod]
+    public async Task Produce_no_diagnostic_when_using_classes_being_removed_in_a_public_parameter_default_value()
+    {
+        // DPDREF04 reports this one.
+        await TestBuilder.TestCSharp<MustRemovePlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass
+                {
+                    public const int Value = 1;
+                }
+
+                public class SomeClass
+                {
+                    public void ShouldBeRefactored(int x = OutdatedClass.Value) { }
+                }
+                """)
+            .RunAsync(TestContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public async Task Produce_no_diagnostic_when_using_classes_being_removed_in_a_public_enum_member_value()
+    {
+        // DPDREF04 reports this one.
+        await TestBuilder.TestCSharp<MustRemovePlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass
+                {
+                    public const int Value = 1;
+                }
+
+                public enum SomeEnum
+                {
+                    ShouldBeRefactored = OutdatedClass.Value,
+                }
+                """)
+            .RunAsync(TestContext.CancellationToken);
+    }
+    #endregion signature initializers
+
+    #region exposure
+    [TestMethod]
+    public async Task Warn_when_using_classes_being_removed_in_an_internal_delegate()
+    {
+        await TestBuilder.TestCSharp<MustRemovePlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass { }
+
+                internal delegate {|#0:OutdatedClass|} ShouldBeRefactored({|#1:OutdatedClass|} data);
+                """)
+            .AddExpectedDiagnostics(MustRemovePlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(0).WithArguments("OutdatedClass", "ShouldBeRefactored", "1", "Use NewClass instead"))
+            .AddExpectedDiagnostics(MustRemovePlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(1).WithArguments("OutdatedClass", "ShouldBeRefactored", "1", "Use NewClass instead"))
+            .RunAsync(TestContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public async Task Produce_no_diagnostic_when_using_classes_being_removed_in_a_public_member_of_a_private_nested_class()
+    {
+        // DPDREF04 reports this one.
+        await TestBuilder.TestCSharp<MustRemovePlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass { }
+
+                public class Outer
+                {
+                    private class Inner
+                    {
+                        public OutdatedClass ShouldBeRefactored { get; set; }
+                    }
+                }
+                """)
+            .RunAsync(TestContext.CancellationToken);
+    }
+    #endregion exposure
 }

@@ -83,4 +83,22 @@ public class MustRefactorAnalyzerShould
                 """)
             .RunAsync(TestContext.CancellationToken);
     }
+
+    [TestMethod]
+    public async Task Warn_for_each_refactor_ticket_not_in_manifest()
+    {
+        await TestBuilder.TestCSharp<MustRefactorAnalyzer>()
+            .AddSources("""
+                [PlannedRefactor("1", "First")]
+                [PlannedRefactor("2", "Second")]
+                class {|#0:OutdatedClass|}
+                {
+                }
+                """)
+            .AddRefactorManifest("""
+                1 - planned
+                """)
+            .AddExpectedDiagnostics(MustRefactorAnalyzer.Rule.AsResult().WithLocation(0).WithArguments("OutdatedClass", "2", "Second"))
+            .RunAsync(TestContext.CancellationToken);
+    }
 }
