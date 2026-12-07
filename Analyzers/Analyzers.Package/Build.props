@@ -10,11 +10,16 @@
 		Other packages may copy every AdditionalFiles item during the build (for example `<AdditionalFiles Include="%(Identity)">`),
 		which duplicates the manifest without DPDRefactoringManifest. The generated editorconfig then sets the metadata twice and
 		the empty value wins. Just before the editorconfig is written, mark every copy of a manifest; other metadata is kept.
+		Manifests declared after the package targets are evaluated (for example in Directory.Build.targets) are not in
+		AdditionalFiles yet, so they are added here.
 	-->
 	<Target Name="_MarkAdditionalFilesForDPDRefactoring"
 			AfterTargets="GenerateMSBuildEditorConfigFileShouldRun"
 			BeforeTargets="GenerateMSBuildEditorConfigFileCore"
 			Condition="'@(DPDRefactoringManifest)' != ''">
+		<ItemGroup>
+			<AdditionalFiles Include="@(DPDRefactoringManifest)" Exclude="@(AdditionalFiles)" DPDRefactoringManifest="true" />
+		</ItemGroup>
 		<PropertyGroup>
 			<_DPDRefactoringManifestPaths>;@(DPDRefactoringManifest->'%(FullPath)');</_DPDRefactoringManifestPaths>
 		</PropertyGroup>
