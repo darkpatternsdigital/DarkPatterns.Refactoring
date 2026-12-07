@@ -2,6 +2,8 @@
 <Project>
 	<ItemGroup>
 		<CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="DPDRefactoringManifest" />
+		<!-- Set to true to also report `var` when it stands for a type planned for removal (DPDREF04). -->
+		<CompilerVisibleProperty Include="DPDRefactoringReportVar" />
 
 		<AvailableItemName Include="DPDRefactoringManifest" DisplayName="Refactoring Manifest for DarkPatterns.Refactoring" />
 	</ItemGroup>

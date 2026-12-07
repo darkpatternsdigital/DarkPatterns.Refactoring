@@ -4,6 +4,7 @@ using DarkPatterns.Refactoring.Attributes;
 using DarkPatterns.Refactoring.Utilities;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace DarkPatterns.Refactoring;
@@ -46,6 +47,9 @@ internal static class RemovalUseAnalysis
 
     public static void ReportRemovedSymbolUses(this SyntaxNodeAnalysisContext context, RefactoringAnnotations annotations, DiagnosticDescriptor rule, ISymbol owningSymbol, HashSet<string> allowedTickets)
     {
+        if (context.Node is SimpleNameSyntax name && !annotations.CanReferToRemoval(name))
+            return;
+
         var targetSymbol = context.SemanticModel.GetSymbolInfo(context.Node, context.CancellationToken).Symbol;
 
         foreach (var (removedSymbol, removal) in annotations.GetRemovalsInChain(targetSymbol))

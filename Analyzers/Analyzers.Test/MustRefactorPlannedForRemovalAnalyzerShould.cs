@@ -893,4 +893,151 @@ public class MustRefactorPlannedForRemovalAnalyzerShould
             .RunAsync(TestContext.CancellationToken);
     }
     #endregion exposure
+
+    #region names that differ from the removed symbol's name
+    [TestMethod]
+    public async Task Warn_when_using_classes_being_removed_through_an_alias()
+    {
+        await TestBuilder.TestCSharp<MustRefactorPlannedForRemovalAnalyzer>()
+            .AddSources("""
+                using Old = OutdatedClass;
+
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass
+                {
+                    public static int Value = 1;
+                }
+
+                public class SomeClass
+                {
+                    public int ShouldBeRefactored() => {|#0:Old|}.{|#1:Value|};
+                }
+                """)
+            .AddExpectedDiagnostics(MustRefactorPlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(0).WithArguments("OutdatedClass", "ShouldBeRefactored", "1", "Use NewClass instead"))
+            .AddExpectedDiagnostics(MustRefactorPlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(1).WithArguments("OutdatedClass", "ShouldBeRefactored", "1", "Use NewClass instead"))
+            .RunAsync(TestContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public async Task Warn_when_using_attributes_being_removed_by_their_short_name()
+    {
+        await TestBuilder.TestCSharp<MustRefactorPlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewAttribute instead")]
+                public class OutdatedAttribute : Attribute { }
+
+                public class SomeClass
+                {
+                    [{|#0:Outdated|}]
+                    private int shouldBeRefactored;
+                }
+                """)
+            .AddExpectedDiagnostics(MustRefactorPlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(0).WithArguments("OutdatedAttribute", "shouldBeRefactored", "1", "Use NewAttribute instead"))
+            .RunAsync(TestContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public async Task Warn_when_var_stands_for_classes_being_removed_when_enabled()
+    {
+        await TestBuilder.TestCSharp<MustRefactorPlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass { }
+
+                public class Factory
+                {
+                    [PlannedRemoval("1", "Use NewClass instead")]
+                    public static OutdatedClass Create() => new OutdatedClass();
+                }
+
+                public class SomeClass
+                {
+                    public void ShouldBeRefactored()
+                    {
+                        {|#0:var|} x = Factory.{|#1:Create|}();
+                    }
+                }
+                """)
+            .SetBuildProperty("DPDRefactoringReportVar", "true")
+            .AddExpectedDiagnostics(MustRefactorPlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(0).WithArguments("OutdatedClass", "ShouldBeRefactored", "1", "Use NewClass instead"))
+            .AddExpectedDiagnostics(MustRefactorPlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(1).WithArguments("Create", "ShouldBeRefactored", "1", "Use NewClass instead"))
+            .RunAsync(TestContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public async Task Produce_no_diagnostic_for_var_by_default()
+    {
+        await TestBuilder.TestCSharp<MustRefactorPlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass { }
+
+                public class Factory
+                {
+                    [PlannedRemoval("1", "Use NewClass instead")]
+                    public static OutdatedClass Create() => new OutdatedClass();
+                }
+
+                public class SomeClass
+                {
+                    public void ShouldBeRefactored()
+                    {
+                        var x = Factory.{|#1:Create|}();
+                    }
+                }
+                """)
+            .AddExpectedDiagnostics(MustRefactorPlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(1).WithArguments("Create", "ShouldBeRefactored", "1", "Use NewClass instead"))
+            .RunAsync(TestContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public async Task Produce_no_diagnostic_for_var_by_default_when_a_referenced_assembly_is_marked_for_removal()
+    {
+        // An assembly-level removal turns off the name filter, so `var` must be skipped on its own.
+        var test = TestBuilder.TestCSharp<MustRefactorPlannedForRemovalAnalyzer>()
+            .AddSources("""
+                class SomeClass
+                {
+                    public void ShouldBeRefactored()
+                    {
+                        var x = new {|#0:OutdatedClass|}();
+                    }
+                }
+                """)
+            .AddExpectedDiagnostics(MustRefactorPlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(0).WithArguments("Legacy", "ShouldBeRefactored", "1", "Use the Common assembly"));
+
+        test.TestState.AdditionalProjects["Legacy"].Sources.Add("""
+            [assembly: DarkPatterns.Refactoring.PlannedRemoval("1", "Use the Common assembly")]
+
+            namespace DarkPatterns.Refactoring
+            {
+                public sealed class PlannedRemovalAttribute(string ticketNumber, string recommendedAlternative) : System.Attribute
+                {
+                    public string TicketNumber => ticketNumber;
+                    public string RecommendedAlternative => recommendedAlternative;
+                }
+            }
+
+            public class OutdatedClass { }
+            """);
+        test.TestState.AdditionalProjectReferences.Add("Legacy");
+
+        await test.RunAsync(TestContext.CancellationToken);
+    }
+    #endregion names that differ from the removed symbol's name
+
+    [TestMethod]
+    public async Task Warn_once_when_using_attributes_being_removed_on_a_public_class()
+    {
+        await TestBuilder.TestCSharp<MustRefactorPlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewAttribute instead")]
+                public class OutdatedAttribute : Attribute { }
+
+                [{|#0:Outdated|}]
+                public class ShouldBeRefactored { }
+                """)
+            .AddExpectedDiagnostics(MustRefactorPlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(0).WithArguments("OutdatedAttribute", "ShouldBeRefactored", "1", "Use NewAttribute instead"))
+            .RunAsync(TestContext.CancellationToken);
+    }
 }
