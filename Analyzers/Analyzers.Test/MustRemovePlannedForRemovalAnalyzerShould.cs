@@ -448,4 +448,69 @@ public class MustRemovePlannedForRemovalAnalyzerShould
                 """)
             .RunAsync(TestContext.CancellationToken);
     }
+
+    #region uses outside the signature
+    [TestMethod]
+    public async Task Produce_no_diagnostic_when_referring_to_classes_being_removed_in_a_documentation_cref()
+    {
+        // DPDREF04 reports this one: removing the cref is a refactor of the member.
+        await TestBuilder.TestCSharp<MustRemovePlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass { }
+
+                public class SomeClass
+                {
+                    /// <remarks>See <see cref="OutdatedClass"/>.</remarks>
+                    public string? ShouldBeRefactored { get; set; }
+                }
+                """)
+            .WithDocumentationComments()
+            .RunAsync(TestContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public async Task Produce_no_diagnostic_when_using_classes_being_removed_in_a_constructor_initializer()
+    {
+        // DPDREF04 reports this one.
+        await TestBuilder.TestCSharp<MustRemovePlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass
+                {
+                    public const int Value = 1;
+                }
+
+                public class BaseClass
+                {
+                    public BaseClass(int value) { }
+                }
+
+                public class ShouldBeRefactored : BaseClass
+                {
+                    public ShouldBeRefactored() : base(OutdatedClass.Value) { }
+                }
+                """)
+            .RunAsync(TestContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public async Task Produce_no_diagnostic_when_using_classes_being_removed_in_primary_constructor_base_arguments()
+    {
+        // DPDREF04 reports this one.
+        await TestBuilder.TestCSharp<MustRemovePlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass
+                {
+                    public const int Value = 1;
+                }
+
+                public class BaseClass(int value);
+
+                public class ShouldBeRefactored() : BaseClass(OutdatedClass.Value);
+                """)
+            .RunAsync(TestContext.CancellationToken);
+    }
+    #endregion uses outside the signature
 }

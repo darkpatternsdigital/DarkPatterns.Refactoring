@@ -44,8 +44,8 @@ public class MustRemovePlannedForRemovalAnalyzer : DiagnosticAnalyzer
 
                 return ctx =>
                 {
-                    // Bodies and initializers (including parameter defaults) are uses, and base lists and attributes
-                    // are a refactor of the declaration: DPDREF04 checks them.
+                    // Bodies and initializers (including parameter defaults) are uses, and base lists, attributes and
+                    // documentation comments are a refactor of the declaration: DPDREF04 checks them.
                     if (ctx.Node.GetSignaturePosition() != SignaturePosition.Signature) return;
 
                     ctx.ReportRemovedSymbolUses(annotations, Rule, symbol, tickets);

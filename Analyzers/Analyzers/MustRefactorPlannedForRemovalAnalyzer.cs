@@ -41,9 +41,9 @@ public class MustRefactorPlannedForRemovalAnalyzer : DiagnosticAnalyzer
                 // See https://github.com/dotnet/roslyn/blob/main/docs/analyzers/Analyzer%20Actions%20Semantics.md for more information
                 codeBlockStartContext.RegisterSyntaxNodeAction(ctx =>
                 {
-                    // Attribute arguments are code blocks too; the declaration action below reports attributes
-                    // for every kind of declaration, including types, which have no code blocks.
-                    if (ctx.Node.GetSignaturePosition() == SignaturePosition.Attribute) return;
+                    // Attribute arguments and primary constructor base types are code blocks too; the declaration
+                    // action below reports everything outside bodies, including on types, which have no code blocks.
+                    if (ctx.Node.GetSignaturePosition() != SignaturePosition.Body) return;
                     ctx.ReportRemovedSymbolUses(annotations, Rule, owner, tickets);
                 }, RemovalUseAnalysis.NameKinds);
             });

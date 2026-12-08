@@ -33,21 +33,25 @@ public static class SyntaxNodeUtilities
                 {
                     case BlockSyntax:
                     case ArrowExpressionClauseSyntax:
-                    // Initializers, parameter defaults and enum member values are uses: callers never name
-                    // the removed symbol through them, so replacing it is a refactor of this declaration.
+                    // Initializers, parameter defaults, enum member values and base constructor arguments are
+                    // uses: callers never name the removed symbol through them, so replacing it is a refactor
+                    // of this declaration.
                     case EqualsValueClauseSyntax:
+                    case ConstructorInitializerSyntax:
+                    case ArgumentListSyntax { Parent: PrimaryConstructorBaseTypeSyntax }:
                         return SignaturePosition.Body;
                     case BaseListSyntax:
-                        return SignaturePosition.BaseList;
+                    case DocumentationCommentTriviaSyntax:
+                        return SignaturePosition.Declaration;
                     // Attributes inside a body (on a local function or lambda) are part of that body.
                     case AttributeListSyntax:
                         inAttribute = true;
                         break;
                     case MemberDeclarationSyntax:
-                        return inAttribute ? SignaturePosition.Attribute : SignaturePosition.Signature;
+                        return inAttribute ? SignaturePosition.Declaration : SignaturePosition.Signature;
                 }
             }
-            return inAttribute ? SignaturePosition.Attribute : SignaturePosition.Signature;
+            return inAttribute ? SignaturePosition.Declaration : SignaturePosition.Signature;
         }
 
         public Location GetNameLocation() =>

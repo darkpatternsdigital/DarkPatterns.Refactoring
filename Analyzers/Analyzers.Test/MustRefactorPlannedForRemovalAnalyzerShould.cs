@@ -1040,4 +1040,90 @@ public class MustRefactorPlannedForRemovalAnalyzerShould
             .AddExpectedDiagnostics(MustRefactorPlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(0).WithArguments("OutdatedAttribute", "ShouldBeRefactored", "1", "Use NewAttribute instead"))
             .RunAsync(TestContext.CancellationToken);
     }
+
+    #region uses outside the signature
+    [TestMethod]
+    public async Task Warn_when_referring_to_classes_being_removed_in_a_documentation_cref()
+    {
+        await TestBuilder.TestCSharp<MustRefactorPlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass { }
+
+                public class SomeClass
+                {
+                    /// <remarks>See <see cref="{|#0:OutdatedClass|}"/>.</remarks>
+                    public string? ShouldBeRefactored { get; set; }
+                }
+                """)
+            .WithDocumentationComments()
+            .AddExpectedDiagnostics(MustRefactorPlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(0).WithArguments("OutdatedClass", "ShouldBeRefactored", "1", "Use NewClass instead"))
+            .RunAsync(TestContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public async Task Produce_no_diagnostic_when_referring_to_classes_being_removed_in_a_documentation_cref_when_marked_for_refactor()
+    {
+        await TestBuilder.TestCSharp<MustRefactorPlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass { }
+
+                public class SomeClass
+                {
+                    /// <remarks>See <see cref="OutdatedClass"/>.</remarks>
+                    [PlannedRefactor("1", "Remove the cref")]
+                    public string? ShouldBeRefactored { get; set; }
+                }
+                """)
+            .WithDocumentationComments()
+            .RunAsync(TestContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public async Task Warn_when_using_classes_being_removed_in_a_constructor_initializer()
+    {
+        await TestBuilder.TestCSharp<MustRefactorPlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass
+                {
+                    public const int Value = 1;
+                }
+
+                public class BaseClass
+                {
+                    public BaseClass(int value) { }
+                }
+
+                public class ShouldBeRefactored : BaseClass
+                {
+                    public ShouldBeRefactored() : base({|#0:OutdatedClass|}.{|#1:Value|}) { }
+                }
+                """)
+            .AddExpectedDiagnostics(MustRefactorPlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(0).WithArguments("OutdatedClass", ".ctor", "1", "Use NewClass instead"))
+            .AddExpectedDiagnostics(MustRefactorPlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(1).WithArguments("OutdatedClass", ".ctor", "1", "Use NewClass instead"))
+            .RunAsync(TestContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public async Task Warn_when_using_classes_being_removed_in_primary_constructor_base_arguments()
+    {
+        await TestBuilder.TestCSharp<MustRefactorPlannedForRemovalAnalyzer>()
+            .AddSources("""
+                [PlannedRemoval("1", "Use NewClass instead")]
+                public class OutdatedClass
+                {
+                    public const int Value = 1;
+                }
+
+                public class BaseClass(int value);
+
+                public class ShouldBeRefactored() : BaseClass({|#0:OutdatedClass|}.{|#1:Value|});
+                """)
+            .AddExpectedDiagnostics(MustRefactorPlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(0).WithArguments("OutdatedClass", ".ctor", "1", "Use NewClass instead"))
+            .AddExpectedDiagnostics(MustRefactorPlannedForRemovalAnalyzer.Rule.AsResult().WithLocation(1).WithArguments("OutdatedClass", ".ctor", "1", "Use NewClass instead"))
+            .RunAsync(TestContext.CancellationToken);
+    }
+    #endregion uses outside the signature
 }

@@ -1,5 +1,6 @@
 ﻿using System;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Testing;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Testing;
@@ -36,6 +37,17 @@ public static class FluentTestExtensions
             build_metadata.AdditionalFiles.DPDRefactoringManifest = true
             """));
             //test.TestState.
+            return test;
+        }
+
+        /// <summary>Binds crefs in documentation comments, as `dotnet format` and the IDE do.</summary>
+        public TTest WithDocumentationComments()
+        {
+            test.SolutionTransforms.Add((solution, projectId) =>
+            {
+                var parseOptions = (CSharpParseOptions)solution.GetProject(projectId)!.ParseOptions!;
+                return solution.WithProjectParseOptions(projectId, parseOptions.WithDocumentationMode(DocumentationMode.Diagnose));
+            });
             return test;
         }
 
